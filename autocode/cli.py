@@ -140,11 +140,27 @@ def main():
     watcher = ProjectWatcher(project, args.command)
     observer = Observer()
     observer.schedule(watcher, str(project), recursive=True)
-    observer.start()
 
-    last_failure = ""
-    last_changed = []
+    # Guard: don't spin up a recursive watcher over a giant tree (e.g. if the
+    # folder resolved to a home directory). Count candidate files first.
     try:
+        big = sum(1 for _ in project.rglob("*.py")) > 4000
+        if big:
+            print(f"⚠️  Watching {project} — that is a very large tree. Press Ctrl+C to cancel before it starts,")
+            print("   or point 'codey' at a specific project folder instead of your home directory.\n")
+    except OSError:
+        pass
+
+    try:
+        try:
+            observer.start()
+        except KeyboardInterrupt:
+            print("\nStopping AutoCode...")
+            observer.stop()
+            observer.join()
+            return
+        last_failure = ""
+        last_changed = []
         while True:
             for changed in watcher.take_ready():
                 rel = [str(p.relative_to(project)) for p in changed]

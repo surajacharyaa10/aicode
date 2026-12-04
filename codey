@@ -72,9 +72,12 @@ case "$1" in
         # shares credentials from the web Settings tab)
         WORKDIR="$(pwd -P 2>/dev/null)"
         if [ -z "$WORKDIR" ] || [ ! -d "$WORKDIR" ]; then
-            WORKDIR="$HOME"
-            echo "⚠️  Could not detect your current folder — using $HOME instead."
-            echo "   (This happens if your shell is in a deleted folder; run 'cd ~' to fix the terminal.)"
+            echo "❌ I can't detect your current folder — your terminal is sitting in a"
+            echo "   folder that no longer exists (deleted?)."
+            echo ""
+            echo "   Fix: run  cd ~   in that terminal (or open a new tab),"
+            echo "        then cd into the project you want to work on, and run 'codey'."
+            exit 1
         fi
         cd "$PROJECT_ROOT" || exit 1
         echo "🤖 AutoCode AI agent (container) — working on: $WORKDIR"
