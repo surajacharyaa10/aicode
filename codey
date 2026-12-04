@@ -1,0 +1,49 @@
+#!/bin/bash
+# Codey - AutoCode AI Launcher
+
+PROJECT_ROOT="/Users/suraj/Desktop/AutoCode_AI_Full"
+VENV_PYTHON="$PROJECT_ROOT/venv/bin/python"
+VENV_STREAMLIT="$PROJECT_ROOT/venv/bin/streamlit"
+
+# Help message
+function show_help {
+    echo "Usage: codey [command] [args]"
+    echo ""
+    echo "Commands:"
+    echo "  (no args)   Start AutoCode CLI in the current directory"
+    echo "  web         Start Knowledge Dashboard on port 8500"
+    echo "  setup       Install/Update dependencies"
+    echo "  help        Show this help"
+    echo ""
+    echo "Example:"
+    echo "  codey .     # Start in current folder"
+}
+
+case "$1" in
+    "web")
+        echo "🚀 Starting AutoCode AI Knowledge Dashboard on port 8500..."
+        cd "$PROJECT_ROOT"
+        "$VENV_STREAMLIT" run web/app.py --server.port 8500
+        ;;
+    "setup")
+        echo "📦 Setting up dependencies..."
+        cd "$PROJECT_ROOT"
+        "$VENV_PYTHON" -m pip install -r requirements.txt
+        ;;
+    "help"|"--help"|"-h")
+        show_help
+        ;;
+    *)
+        # Default: run the CLI agent
+        # If no args, pass the current directory
+        ARGS="$@"
+        if [ -z "$ARGS" ]; then
+            ARGS="."
+        fi
+        echo "🤖 Starting AutoCode AI CLI Agent..."
+        cd "$PROJECT_ROOT"
+        # Use PYTHONPATH to ensure core/database modules are found
+        export PYTHONPATH="$PROJECT_ROOT"
+        "$VENV_PYTHON" -m autocode.cli "$ARGS"
+        ;;
+esac
