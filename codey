@@ -70,7 +70,12 @@ case "$1" in
     "")
         # CLI agent on the folder you are in (runs inside the container,
         # shares credentials from the web Settings tab)
-        WORKDIR="$(pwd)"
+        WORKDIR="$(pwd -P 2>/dev/null)"
+        if [ -z "$WORKDIR" ] || [ ! -d "$WORKDIR" ]; then
+            WORKDIR="$HOME"
+            echo "⚠️  Could not detect your current folder — using $HOME instead."
+            echo "   (This happens if your shell is in a deleted folder; run 'cd ~' to fix the terminal.)"
+        fi
         cd "$PROJECT_ROOT" || exit 1
         echo "🤖 AutoCode AI agent (container) — working on: $WORKDIR"
         docker compose run --rm \
