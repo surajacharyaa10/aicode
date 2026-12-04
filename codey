@@ -1,107 +1,85 @@
 #!/bin/bash
-# Codey - AutoCode AI Launcher
+# Codey - AutoCode AI
 #
-# Local:    codey | codey web | codey setup
-# Docker:   codey docker up|down|logs|status|cli
+#   codey            CLI agent in your current project folder
+#   codey web        Start the web dashboard in the background
+#   codey web stop   Stop the dashboard
+#   codey web logs   Follow dashboard logs
+#   codey web status Show dashboard status
 #
-# Docker runs everything in the background: `codey docker up` builds and starts
-# the dashboard at http://localhost:8500 — open it any time. Credentials are
-# entered in the web Settings tab and stored in ./data (never in the repo).
+# Everything runs in Docker in the background — no local Python setup needed.
+# Credentials (MongoDB URL, Groq key) are entered once in the web Settings tab
+# and live in ./data — never in the repo.
 
-# Resolve through symlinks (~/.local/bin/codey -> this file) so the script
-# works no matter where the project was cloned.
 SRC="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
 PROJECT_ROOT="$(cd "$(dirname "$SRC")" && pwd)"
-
-VENV_PYTHON="$PROJECT_ROOT/venv/bin/python"
-VENV_STREAMLIT="$PROJECT_ROOT/venv/bin/streamlit"
 
 function show_help {
     echo "Usage: codey [command]"
     echo ""
-    echo "Local commands (venv must exist):"
-    echo "  (no args)     Start AutoCode CLI in the current project folder"
-    echo "  web           Start Knowledge Dashboard on port 8500"
-    echo "  setup         Install/Update Python dependencies"
+    echo "  codey            Start the CLI agent in the current project folder"
+    echo "  codey web        Start the web dashboard in the background"
+    echo "  codey web stop   Stop the dashboard"
+    echo "  codey web logs   Follow dashboard logs"
+    echo "  codey web status Show dashboard status"
     echo ""
-    echo "Docker commands (background, no local setup needed):"
-    echo "  docker up       Build + start dashboard in background (http://localhost:8500)"
-    echo "  docker down     Stop and remove the container"
-    echo "  docker logs     Follow container logs"
-    echo "  docker status   Is the container running?"
-    echo "  docker cli [dir]  Run the CLI agent in the container, working on [dir] (default: current dir)"
-    echo ""
-    echo "Credentials: open http://localhost:8500 → Settings tab, paste your"
-    echo "MongoDB URI and Groq key. They are saved in $PROJECT_ROOT/data and stay out of git."
+    echo "Dashboard URL: http://localhost:8500  (Settings tab: DB URL + Groq key)"
 }
 
-run_docker() {
-    CALLER_DIR="$(pwd)"
+start_web() {
     cd "$PROJECT_ROOT" || exit 1
-    case "$1" in
-        up)
-            echo "🐳 Building and starting AutoCode AI (background)..."
-            docker compose up -d --build
-            echo ""
-            echo "✅ Dashboard: http://localhost:8500   (Settings tab: enter DB URL + Groq key)"
-            echo "   Logs: codey docker logs     Stop: codey docker down"
-            ;;
-        down)
-            docker compose down
-            echo "Stopped."
-            ;;
-        logs)
-            docker compose logs -f --tail=50
-            ;;
-        status)
-            if docker compose ps | grep -qiE "up|running"; then
-                echo "🟢 autocode-ai is running on port 8500"
-            else
-                echo "🔴 autocode-ai is not running. Start it: codey docker up"
-            fi
-            ;;
-        cli)
-            # $2 = folder to work on (mounted read-write into the container);
-            # defaults to where you called codey from
-            WORKDIR="${2:-$CALLER_DIR}"
-            echo "🤖 CLI agent in container, working on: $WORKDIR"
-            docker compose run --rm \
-                -v "$WORKDIR:/work" \
-                -e AUTOCODE_DATA_DIR=/app/data \
-                autocode \
-                python -m autocode.cli /work
-            ;;
-        *)
-            echo "Unknown docker subcommand: $1"; show_help; exit 1
-            ;;
-    esac
+    docker compose up -d --build 2>&1 | grep -viE "^\s*$|CACHED" | tail -3
+    echo "⏳ Waiting for the dashboard..."
+    for _ in $(seq 1 45); do
+        if curl -s -o /dev/null http://localhost:8500; then
+            echo "✅ Dashboard: http://localhost:8500  (running in background)"
+            echo "   Stop it with: codey web stop"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "⚠️ Dashboard not responding yet. Check: codey web logs"
+    return 1
 }
 
 case "$1" in
     "web")
-        echo "🚀 Starting AutoCode AI Knowledge Dashboard on port 8500..."
-        cd "$PROJECT_ROOT"
-        "$VENV_STREAMLIT" run web/app.py --server.port 8500
-        ;;
-    "setup")
-        echo "📦 Setting up dependencies..."
-        cd "$PROJECT_ROOT"
-        "$VENV_PYTHON" -m pip install -r requirements.txt
-        ;;
-    "docker")
-        run_docker "${2:-up}" "$3"
+        case "$2" in
+            "stop"|"down")
+                cd "$PROJECT_ROOT" && docker compose down
+                echo "Dashboard stopped."
+                ;;
+            "logs")
+                cd "$PROJECT_ROOT" && docker compose logs -f --tail=40
+                ;;
+            "status")
+                if curl -s -o /dev/null http://localhost:8500; then
+                    echo "🟢 Dashboard running: http://localhost:8500"
+                else
+                    echo "🔴 Dashboard not running. Start it: codey web"
+                fi
+                ;;
+            "")
+                start_web
+                ;;
+        esac
         ;;
     "help"|"--help"|"-h")
         show_help
         ;;
+    "")
+        # CLI agent on the folder you are in (runs inside the container,
+        # shares credentials from the web Settings tab)
+        WORKDIR="$(pwd)"
+        cd "$PROJECT_ROOT" || exit 1
+        echo "🤖 AutoCode AI agent (container) — working on: $WORKDIR"
+        docker compose run --rm \
+            -v "$WORKDIR:/work" \
+            autocode \
+            python -m autocode.cli /work
+        ;;
     *)
-        ARGS="$@"
-        if [ -z "$ARGS" ]; then
-            ARGS="."
-        fi
-        echo "🤖 Starting AutoCode AI CLI Agent..."
-        cd "$PROJECT_ROOT"
-        export PYTHONPATH="$PROJECT_ROOT"
-        "$VENV_PYTHON" -m autocode.cli "$ARGS"
+        echo "Unknown command: $1"
+        show_help
         ;;
 esac
