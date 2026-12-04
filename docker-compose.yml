@@ -1,0 +1,10 @@
+services:
+  autocode:
+    build: .
+    image: autocode-ai
+    container_name: autocode-ai
+    ports:
+      - "8500:8500"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

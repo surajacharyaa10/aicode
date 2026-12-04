@@ -4,15 +4,20 @@ from pathlib import Path
 from dotenv import load_dotenv
 from groq import Groq
 
+from config import get_credentials
+
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 def ask_groq(messages, max_tokens=3500, temperature=0.2):
-    key = os.getenv("GROQ_API_KEY", "").strip()
+    creds = get_credentials()
+    key = creds.get("groq_api_key") or os.getenv("GROQ_API_KEY", "").strip()
     if not key:
-        raise RuntimeError("GROQ_API_KEY is missing. Put a new Groq key in the .env file.")
+        raise RuntimeError(
+            "GROQ_API_KEY is not set. Open the web dashboard (Settings tab) and "
+            "paste your Groq API key, or put it in .env.")
     client = Groq(api_key=key)
-    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    model = (creds.get("groq_model") or os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b").strip()
     # Reasoning models spend part of max_tokens on internal reasoning;
     # if the reply comes back empty, retry with a bigger budget once.
     for budget in (max_tokens, max(8192, max_tokens * 3)):

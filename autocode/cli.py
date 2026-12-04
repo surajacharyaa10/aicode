@@ -115,17 +115,19 @@ def main():
 
     # Connection Check
     try:
-        from database.mongodb import get_db
-        get_db()
-        print("🟢 Database : Connected (MongoDB)")
+        from database.mongodb import db as _db_conn
+        conn = _db_conn()
+        print(f"🟢 Database : Connected ({conn.name})")
     except Exception as e:
         print(f"🔴 Database : Connection Failed ({e})")
 
     try:
-        from core.groq_client import ask_groq
-        # Small test call
-        # ask_groq([{"role":"user","content":"hi"}], max_tokens=5)
-        print("🟢 API      : Configured (Groq)")
+        from config import get_credentials
+        creds = get_credentials()
+        if creds.get("groq_api_key"):
+            print(f"🟢 API      : Configured (Groq, model {creds.get('groq_model')})")
+        else:
+            print("🟡 API      : No Groq key yet — set it in the web Settings tab or .env")
     except Exception as e:
         print(f"🔴 API      : Configuration Failed ({e})")
 
